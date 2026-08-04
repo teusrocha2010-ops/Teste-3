@@ -1,0 +1,1287 @@
+-- Carregamento do Rayfield
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+if not Rayfield then
+    Rayfield = loadstring(game:HttpGet('https://raw.githubusercontent.com/UI-Libraries/Rayfield/main/source'))()
+end
+if not Rayfield then
+    warn("[ERRO] Não foi possível carregar o Rayfield.")
+    return
+end
+
+local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local TextChatService = game:GetService("TextChatService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Camera = Workspace.CurrentCamera
+
+local LocalPlayer = Players.LocalPlayer
+
+-- Criação da Janela Principal
+local Window = Rayfield:CreateWindow({
+    Name = "Gravador de Rota + Auto JJ + TAF",
+    LoadingTitle = "Gravador de Rota",
+    LoadingSubtitle = "EB do Delta",
+    ConfigurationSaving = { Enabled = false }
+})
+
+-- ============================================================
+-- CRIAÇÃO DAS ABAS - SIMPLES E DIRETO
+-- ============================================================
+local TabTitler = Window:CreateTab("Titler")
+local TabAutoRelatorio = Window:CreateTab("Auto Relatório")
+local TabGravar = Window:CreateTab("Gravar Rota")
+local TabRotas = Window:CreateTab("Rotas Salvas")
+local TabHitbox = Window:CreateTab("Hitbox")
+local TabESP = Window:CreateTab("ESP")
+local TabJJ = Window:CreateTab("Auto JJ")
+local TabTAF = Window:CreateTab("TAF")
+local TabTreinamento = Window:CreateTab("Treinamentos")
+
+-- ============================================================
+-- FUNÇÕES GLOBAIS
+-- ============================================================
+
+local jogadorSelecionado = "Nenhum"
+local dropdownJogadores = nil
+local dropdownTitler = nil
+local dropdownAlunoAdd = nil
+
+-- Sistema de Chat
+local function mandarNoChat(texto)
+    if not texto or texto == "" then return end
+    
+    local success = false
+    pcall(function()
+        if TextChatService and TextChatService.ChatInputBarConfiguration then
+            local targetChannel = TextChatService.ChatInputBarConfiguration.TargetTextChannel
+            if targetChannel then
+                targetChannel:SendAsync(texto)
+                success = true
+            end
+        end
+    end)
+    
+    if not success then
+        pcall(function()
+            local generalChannel = TextChatService:FindFirstChild("TextChannels")
+            if generalChannel then
+                local rbxGeneral = generalChannel:FindFirstChild("RBXGeneral")
+                if rbxGeneral then
+                    rbxGeneral:SendAsync(texto)
+                    success = true
+                end
+            end
+        end)
+    end
+    
+    if not success then
+        pcall(function()
+            local legacyChat = ReplicatedStorage:FindFirstChild("DefaultChatSystemChatEvents")
+            if legacyChat then
+                local sayMessage = legacyChat:FindFirstChild("SayMessageRequest")
+                if sayMessage then
+                    sayMessage:FireServer(texto, "All")
+                    success = true
+                end
+            end
+        end)
+    end
+    return success
+end
+
+local function copiarTexto(texto)
+    if setclipboard then
+        setclipboard(texto)
+        Rayfield:Notify({Title = "Copiado!", Content = '"' .. texto .. '"', Duration = 1.5})
+        return true
+    end
+    Rayfield:Notify({Title = "Erro", Content = "Seu executor não suporta clipboard.", Duration = 2})
+    return false
+end
+
+local function obterNomesJogadores()
+    local nomes = {}
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            table.insert(nomes, player.Name)
+        end
+    end
+    table.sort(nomes)
+    if #nomes == 0 then
+        nomes = {"Nenhum jogador encontrado"}
+    end
+    return nomes
+end
+
+local function enviarComandoTitler(numeroOuTag, prefixo)
+    local comando = prefixo or ";titler"
+    if jogadorSelecionado and jogadorSelecionado ~= "Nenhum jogador encontrado" and jogadorSelecionado ~= "Nenhum" then
+        mandarNoChat(comando .. " " .. jogadorSelecionado .. " " .. numeroOuTag)
+    else
+        Rayfield:Notify({Title = "Erro", Content = "Selecione um jogador válido!", Duration = 2})
+    end
+end
+
+local function enviarComandoDireto(comando)
+    if jogadorSelecionado and jogadorSelecionado ~= "Nenhum jogador encontrado" and jogadorSelecionado ~= "Nenhum" then
+        mandarNoChat(comando .. " " .. jogadorSelecionado)
+    else
+        Rayfield:Notify({Title = "Erro", Content = "Selecione um jogador válido!", Duration = 2})
+    end
+end
+
+local function atualizarTodosDropdowns()
+    local nomes = obterNomesJogadores()
+    if dropdownJogadores then dropdownJogadores:Refresh(nomes) end
+    if dropdownTitler then dropdownTitler:Refresh(nomes) end
+    if dropdownAlunoAdd then dropdownAlunoAdd:Refresh(nomes) end
+    if #nomes > 0 then
+        jogadorSelecionado = nomes[1]
+    end
+end
+
+local nomesIniciais = obterNomesJogadores()
+jogadorSelecionado = nomesIniciais[1] or "Nenhum"
+
+-- ============================================================
+-- ABA TITLER
+-- ============================================================
+
+TabTitler:CreateSection("👤 SELEÇÃO DE JOGADOR")
+
+dropdownTitler = TabTitler:CreateDropdown({
+    Name = "Escolher Jogador",
+    Options = nomesIniciais,
+    CurrentOption = {nomesIniciais[1] or "Nenhum"},
+    Callback = function(Option)
+        if Option and Option[1] then
+            jogadorSelecionado = Option[1]
+        end
+    end,
+})
+
+TabTitler:CreateButton({
+    Name = "🔄 Atualizar Lista",
+    Callback = function()
+        atualizarTodosDropdowns()
+        Rayfield:Notify({Title = "Titler", Content = "Lista atualizada!", Duration = 1.5})
+    end,
+})
+
+TabTitler:CreateSection("🔨 COMANDOS")
+
+TabTitler:CreateButton({
+    Name = "👥 Enviar ;clone",
+    Callback = function()
+        mandarNoChat(";clone")
+    end,
+})
+
+TabTitler:CreateButton({
+    Name = "🚪 Enviar /kick [Jogador]",
+    Callback = function()
+        enviarComandoDireto("/kick")
+    end,
+})
+
+TabTitler:CreateSection("💬 TÍTULOS")
+
+local titulos = {
+    {"1.0", "titler"},
+    {"2.0", "titler"},
+    {"3.0", "titler"},
+    {"4.0", "titler"},
+    {"5.0", "titler"},
+    {"6.0", "titler"},
+    {"APROVADO!", "titleg"},
+}
+
+for _, titulo in ipairs(titulos) do
+    TabTitler:CreateButton({
+        Name = "💬 ;" .. titulo[2] .. " [Jogador] " .. titulo[1],
+        Callback = function()
+            enviarComandoTitler(titulo[1], ";" .. titulo[2])
+        end
+    })
+end
+
+-- ============================================================
+-- AUTO RELATÓRIO
+-- ============================================================
+
+local relatorioAlunos = {}
+local dropdownAlunosRelatorio = nil
+local inputPatenteAntiga = "Soldado"
+local inputPatenteNova = "Cabo"
+
+local function atualizarDropdownRelatorio()
+    local lista = {}
+    for nome, info in pairs(relatorioAlunos) do
+        table.insert(lista, nome .. " (" .. info.antiga .. " ➔ " .. info.nova .. ")")
+    end
+    if #lista == 0 then
+        lista = {"Nenhum aluno adicionado"}
+    end
+    table.sort(lista)
+    if dropdownAlunosRelatorio then
+        dropdownAlunosRelatorio:Refresh(lista)
+    end
+end
+
+TabAutoRelatorio:CreateSection("➕ ADICIONAR ALUNO")
+
+dropdownAlunoAdd = TabAutoRelatorio:CreateDropdown({
+    Name = "Selecionar Aluno",
+    Options = nomesIniciais,
+    CurrentOption = {nomesIniciais[1] or "Nenhum"},
+    Callback = function(Option)
+        if Option and Option[1] then
+            jogadorSelecionado = Option[1]
+        end
+    end,
+})
+
+TabAutoRelatorio:CreateInput({
+    Name = "Patente Antiga",
+    PlaceholderText = "Ex: Soldado",
+    RemoveTextOnFocusLost = false,
+    Callback = function(Text)
+        inputPatenteAntiga = Text ~= "" and Text or "Soldado"
+    end,
+})
+
+TabAutoRelatorio:CreateInput({
+    Name = "Nova Patente",
+    PlaceholderText = "Ex: Cabo",
+    RemoveTextOnFocusLost = false,
+    Callback = function(Text)
+        inputPatenteNova = Text ~= "" and Text or "Cabo"
+    end,
+})
+
+TabAutoRelatorio:CreateButton({
+    Name = "📥 Registrar Aluno",
+    Callback = function()
+        if jogadorSelecionado and jogadorSelecionado ~= "Nenhum" and jogadorSelecionado ~= "Nenhum jogador encontrado" then
+            relatorioAlunos[jogadorSelecionado] = {
+                antiga = inputPatenteAntiga,
+                nova = inputPatenteNova
+            }
+            atualizarDropdownRelatorio()
+            Rayfield:Notify({Title = "Sucesso", Content = jogadorSelecionado .. " adicionado!", Duration = 2})
+        else
+            Rayfield:Notify({Title = "Erro", Content = "Selecione um jogador válido!", Duration = 2})
+        end
+    end,
+})
+
+TabAutoRelatorio:CreateSection("📋 RELATÓRIO")
+
+dropdownAlunosRelatorio = TabAutoRelatorio:CreateDropdown({
+    Name = "Alunos Registrados",
+    Options = {"Nenhum aluno adicionado"},
+    CurrentOption = {"Nenhum aluno adicionado"},
+    Callback = function() end,
+})
+
+TabAutoRelatorio:CreateButton({
+    Name = "📋 Copiar Relatório",
+    Callback = function()
+        if next(relatorioAlunos) == nil then
+            Rayfield:Notify({Title = "Aviso", Content = "Nenhum aluno registrado!", Duration = 2})
+            return
+        end
+        local texto = "--- RELATÓRIO DE APROVAÇÃO ---\n"
+        for nome, info in pairs(relatorioAlunos) do
+            texto = texto .. string.format("%s [%s] ----> [%s]\n", nome, info.antiga, info.nova)
+        end
+        copiarTexto(texto)
+    end,
+})
+
+TabAutoRelatorio:CreateButton({
+    Name = "🗑️ Limpar Lista",
+    Callback = function()
+        table.clear(relatorioAlunos)
+        atualizarDropdownRelatorio()
+        Rayfield:Notify({Title = "Limpo", Content = "Lista reiniciada!", Duration = 2})
+    end,
+})
+
+-- ============================================================
+-- HITBOX
+-- ============================================================
+
+local hitboxEnabled = false
+local hitboxSize = 6
+local originalSizes = {}
+
+local function expandHitbox(player)
+    if player == LocalPlayer then return end
+    if not player.Character then return end
+    local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    if not originalSizes[player] then
+        originalSizes[player] = {
+            Size = hrp.Size,
+            Transparency = hrp.Transparency,
+            Color = hrp.Color,
+            Material = hrp.Material,
+            CanCollide = hrp.CanCollide,
+            CanTouch = hrp.CanTouch
+        }
+    end
+
+    local safeSize = math.clamp(hitboxSize, 2, 8)
+    hrp.Size = Vector3.new(safeSize, safeSize, safeSize)
+    hrp.Transparency = 0.5
+    hrp.Color = Color3.fromRGB(255, 0, 0)
+    hrp.Material = Enum.Material.ForceField
+    hrp.CanCollide = false
+    hrp.CanTouch = true
+end
+
+local function resetHitbox(player)
+    if not player or not player.Character then return end
+    local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+    if hrp and originalSizes[player] then
+        local data = originalSizes[player]
+        hrp.Size = data.Size
+        hrp.Transparency = data.Transparency
+        hrp.Color = data.Color
+        hrp.Material = data.Material
+        hrp.CanCollide = data.CanCollide
+        hrp.CanTouch = data.CanTouch
+    end
+    originalSizes[player] = nil
+end
+
+local function removeAllHitboxes()
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            resetHitbox(player)
+        end
+    end
+    table.clear(originalSizes)
+end
+
+TabHitbox:CreateSection("🎯 CONFIGURAÇÕES DE HITBOX")
+
+TabHitbox:CreateToggle({
+    Name = "Mostrar Hitbox",
+    CurrentValue = false,
+    Callback = function(value)
+        hitboxEnabled = value
+        if value then
+            for _, player in pairs(Players:GetPlayers()) do
+                expandHitbox(player)
+            end
+        else
+            removeAllHitboxes()
+        end
+    end,
+})
+
+TabHitbox:CreateSlider({
+    Name = "Tamanho da Hitbox",
+    Range = {2, 8},
+    Increment = 1,
+    CurrentValue = 6,
+    Callback = function(value)
+        hitboxSize = value
+        if hitboxEnabled then
+            for _, player in pairs(Players:GetPlayers()) do
+                expandHitbox(player)
+            end
+        end
+    end,
+})
+
+Players.PlayerAdded:Connect(function(player)
+    player.CharacterAdded:Connect(function()
+        task.wait(1)
+        if hitboxEnabled and player ~= LocalPlayer then
+            expandHitbox(player)
+        end
+    end)
+end)
+
+RunService.Heartbeat:Connect(function()
+    if not hitboxEnabled then return end
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            expandHitbox(player)
+        end
+    end
+end)
+
+-- ============================================================
+-- ESP - DETECTA ARMA E VIOLÃO
+-- ============================================================
+
+local espGeralEnabled = false
+local permanentInfractors = {}
+local dropdownInfratores = nil
+local selecionadoInfrator = "Nenhum"
+local drawingsMap = {}
+local espConnection = nil
+
+local function atualizarDropdownInfratores()
+    local lista = {}
+    for nome, _ in pairs(permanentInfractors) do
+        table.insert(lista, nome)
+    end
+    if #lista == 0 then
+        lista = {"Nenhum infrator detectado"}
+    end
+    table.sort(lista)
+    if dropdownInfratores then
+        pcall(function()
+            dropdownInfratores:Refresh(lista)
+        end)
+    end
+    selecionadoInfrator = lista[1] or "Nenhum"
+end
+
+local function limparDrawingsPlayer(player)
+    if not player then return end
+    if drawingsMap[player] then
+        if drawingsMap[player].NameTag then
+            pcall(function()
+                drawingsMap[player].NameTag:Remove()
+            end)
+        end
+        drawingsMap[player] = nil
+    end
+end
+
+local function limparTodosDrawings()
+    for player, _ in pairs(drawingsMap) do
+        limparDrawingsPlayer(player)
+    end
+    table.clear(drawingsMap)
+end
+
+local function temArmaOuViolaoNaMao(player)
+    if not player or player == LocalPlayer then return false end
+    local char = player.Character
+    if not char then return false end
+
+    local palavrasArma = {
+        "arma", "gun", "revolver", "pistol", "rifle", "shotgun", 
+        "fuzil", "espingarda", "carabina", "submetralhadora",
+        "m16", "ak47", "mp5", "glock", "desert", "eagle",
+        "magnum", "sniper", "escopeta", "metralhadora",
+        "pistola", "revólver"
+    }
+    
+    local palavrasViolao = {
+        "violao", "guitar", "violão", "guitarra"
+    }
+
+    for _, item in ipairs(char:GetChildren()) do
+        if item:IsA("Tool") then
+            local nomeTool = string.lower(item.Name)
+            
+            for _, palavra in ipairs(palavrasArma) do
+                if string.find(nomeTool, palavra) then
+                    return true
+                end
+            end
+            
+            for _, palavra in ipairs(palavrasViolao) do
+                if string.find(nomeTool, palavra) then
+                    return true
+                end
+            end
+        end
+    end
+
+    return false
+end
+
+local function atualizarDrawingPlayer(player)
+    if not player or player == LocalPlayer then return end
+    
+    local char = player.Character
+    if not char then 
+        limparDrawingsPlayer(player)
+        return 
+    end
+    
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local humanoid = char:FindFirstChildOfClass("Humanoid")
+    
+    if not hrp or not humanoid or humanoid.Health <= 0 then
+        limparDrawingsPlayer(player)
+        return
+    end
+    
+    local vector, onScreen = Camera:WorldToViewportPoint(hrp.Position)
+    
+    if not drawingsMap[player] then
+        local nameTag = Drawing.new("Text")
+        nameTag.Size = 14
+        nameTag.Center = true
+        nameTag.Outline = true
+        nameTag.Visible = false
+        nameTag.Color = Color3.fromRGB(255, 255, 255)
+        drawingsMap[player] = { NameTag = nameTag }
+    end
+    
+    local data = drawingsMap[player]
+    if not data or not data.NameTag then 
+        limparDrawingsPlayer(player)
+        return 
+    end
+    
+    local temArma = temArmaOuViolaoNaMao(player)
+    
+    if temArma then
+        if not permanentInfractors[player.Name] then
+            permanentInfractors[player.Name] = true
+            atualizarDropdownInfratores()
+            Rayfield:Notify({
+                Title = "⚠️ INFRATOR DETECTADO", 
+                Content = player.Name .. " pegou ARMA ou VIOLÃO na mão!\nNome marcado em VERMELHO PERMANENTE!", 
+                Duration = 5
+            })
+        end
+    end
+    
+    if permanentInfractors[player.Name] then
+        data.NameTag.Color = Color3.fromRGB(255, 0, 0)
+    else
+        data.NameTag.Color = Color3.fromRGB(255, 255, 255)
+    end
+    
+    if onScreen then
+        data.NameTag.Text = player.Name
+        data.NameTag.Position = Vector2.new(vector.X, vector.Y - 35)
+        data.NameTag.Visible = true
+    else
+        data.NameTag.Visible = false
+    end
+end
+
+local function iniciarLoopESP()
+    if espConnection then 
+        espConnection:Disconnect()
+        espConnection = nil
+    end
+    
+    if not espGeralEnabled then
+        limparTodosDrawings()
+        return
+    end
+    
+    espConnection = RunService.RenderStepped:Connect(function()
+        if not espGeralEnabled then
+            limparTodosDrawings()
+            if espConnection then
+                espConnection:Disconnect()
+                espConnection = nil
+            end
+            return
+        end
+        
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then
+                atualizarDrawingPlayer(player)
+            end
+        end
+    end)
+end
+
+local function pararLoopESP()
+    if espConnection then
+        espConnection:Disconnect()
+        espConnection = nil
+    end
+    limparTodosDrawings()
+end
+
+-- ABA ESP
+TabESP:CreateSection("👀 ESP - DETECTOR DE ARMA E VIOLÃO")
+
+TabESP:CreateToggle({
+    Name = "Ativar ESP (Detecta ARMA e VIOLÃO)",
+    CurrentValue = false,
+    Callback = function(Value)
+        espGeralEnabled = Value
+        if Value then
+            iniciarLoopESP()
+            Rayfield:Notify({
+                Title = "ESP Ativado", 
+                Content = "Detectando ARMAS e VIOLÕES!\nQuem pegar fica com nome VERMELHO PERMANENTE!", 
+                Duration = 3
+            })
+        else
+            pararLoopESP()
+            Rayfield:Notify({
+                Title = "ESP Desativado", 
+                Content = "Detecção desligada.", 
+                Duration = 2
+            })
+        end
+    end,
+})
+
+TabESP:CreateSection("📋 LISTA DE INFRATORES")
+
+dropdownInfratores = TabESP:CreateDropdown({
+    Name = "Jogadores que pegaram ARMA ou VIOLÃO",
+    Options = {"Nenhum infrator detectado"},
+    CurrentOption = {"Nenhum infrator detectado"},
+    Callback = function(Option)
+        if Option and Option[1] then
+            selecionadoInfrator = Option[1]
+        end
+    end,
+})
+
+TabESP:CreateButton({
+    Name = "🚪 Kickar Infrator",
+    Callback = function()
+        if selecionadoInfrator and 
+           selecionadoInfrator ~= "Nenhum infrator detectado" and 
+           selecionadoInfrator ~= "Nenhum" then
+            mandarNoChat("/kick " .. selecionadoInfrator)
+            Rayfield:Notify({
+                Title = "KICK ENVIADO", 
+                Content = "Kick enviado para: " .. selecionadoInfrator, 
+                Duration = 3
+            })
+        else
+            Rayfield:Notify({
+                Title = "Erro", 
+                Content = "Selecione um infrator válido!", 
+                Duration = 2
+            })
+        end
+    end,
+})
+
+TabESP:CreateButton({
+    Name = "🔄 Atualizar Lista",
+    Callback = function()
+        atualizarDropdownInfratores()
+        local total = 0
+        for _ in pairs(permanentInfractors) do total = total + 1 end
+        Rayfield:Notify({
+            Title = "ESP", 
+            Content = "Total: " .. total .. " infratores.", 
+            Duration = 2
+        })
+    end,
+})
+
+TabESP:CreateButton({
+    Name = "🗑️ Limpar Lista",
+    Callback = function()
+        table.clear(permanentInfractors)
+        atualizarDropdownInfratores()
+        Rayfield:Notify({
+            Title = "Limpo", 
+            Content = "Lista reiniciada.", 
+            Duration = 2
+        })
+    end,
+})
+
+Players.PlayerRemoving:Connect(function(player)
+    limparDrawingsPlayer(player)
+    if permanentInfractors[player.Name] then
+        permanentInfractors[player.Name] = nil
+        atualizarDropdownInfratores()
+    end
+end)
+
+atualizarDropdownInfratores()
+espGeralEnabled = false
+pararLoopESP()
+
+-- ============================================================
+-- SISTEMA DE ROTAS
+-- ============================================================
+
+local SAVE_FILE = "Rotas_EB_Delta.json"
+local savedRoutes = {}
+local selectedRouteToDelete = nil
+local dropdownExcluir = nil
+local currentRouteData = {}
+local isRecording = false
+local isPlaying = false
+local renderConnection = nil
+local pathFolder = nil
+local routeNameInput = "MinhaRota"
+
+local function saveRoutesToFile()
+    pcall(function()
+        local toSave = {}
+        for name, info in pairs(savedRoutes) do
+            toSave[name] = {
+                data = info.data,
+                startPos = {info.startCF.X, info.startCF.Y, info.startCF.Z},
+                startRot = {info.startCF:ToEulerAnglesYXZ()}
+            }
+        end
+        writefile(SAVE_FILE, HttpService:JSONEncode(toSave))
+    end)
+end
+
+local function loadRoutesFromFile()
+    pcall(function()
+        if isfile and isfile(SAVE_FILE) then
+            local content = readfile(SAVE_FILE)
+            local decoded = HttpService:JSONDecode(content)
+            
+            for name, info in pairs(decoded) do
+                local startCF = CFrame.new(info.startPos[1], info.startPos[2], info.startPos[3]) * CFrame.Angles(info.startRot[1], info.startRot[2], info.startRot[3])
+                savedRoutes[name] = {
+                    data = info.data,
+                    startCF = startCF
+                }
+            end
+        end
+    end)
+end
+
+loadRoutesFromFile()
+
+local function clearPathLine()
+    if pathFolder then
+        pathFolder:Destroy()
+        pathFolder = nil
+    end
+end
+
+local function drawPathLine(data)
+    clearPathLine()
+    if not data or #data < 2 then return end
+
+    pathFolder = Instance.new("Folder")
+    pathFolder.Name = "RoutePathVisualizer"
+    pathFolder.Parent = Workspace
+
+    for i = 1, #data - 1 do
+        local p1 = Vector3.new(data[i].Pos[1], data[i].Pos[2], data[i].Pos[3])
+        local p2 = Vector3.new(data[i+1].Pos[1], data[i+1].Pos[2], data[i+1].Pos[3])
+        local distance = (p1 - p2).Magnitude
+        if distance > 0.05 then
+            local part = Instance.new("Part")
+            part.Size = Vector3.new(0.15, 0.15, distance)
+            part.CFrame = CFrame.new(p1:Lerp(p2, 0.5), p2)
+            part.Anchored = true
+            part.CanCollide = false
+            part.Material = Enum.Material.Neon
+            part.Color = Color3.fromRGB(0, 255, 150)
+            part.Transparency = 0.3
+            part.Parent = pathFolder
+        end
+    end
+end
+
+local function startRecording()
+    currentRouteData = {}
+    clearPathLine()
+    isRecording = true
+
+    local character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+    local humanoid = character:WaitForChild("Humanoid")
+    local hrp = character:WaitForChild("HumanoidRootPart")
+    local wasJumping = false
+
+    renderConnection = RunService.Heartbeat:Connect(function()
+        if not isRecording or not hrp or not humanoid or not hrp.Parent then return end
+
+        local isJumping = humanoid.Jump or humanoid:GetState() == Enum.HumanoidStateType.Jumping
+        local jumpTriggered = isJumping and not wasJumping
+        wasJumping = isJumping
+
+        local cf = hrp.CFrame
+        table.insert(currentRouteData, {
+            Pos = {cf.X, cf.Y, cf.Z},
+            Rot = {cf:ToEulerAnglesYXZ()},
+            Jump = jumpTriggered,
+            Speed = humanoid.WalkSpeed
+        })
+    end)
+end
+
+local function stopRecording()
+    isRecording = false
+    if renderConnection then
+        renderConnection:Disconnect()
+        renderConnection = nil
+    end
+    drawPathLine(currentRouteData)
+end
+
+local function playRouteData(data, startCF)
+    if isPlaying or not data or #data == 0 then return end
+    isPlaying = true
+    drawPathLine(data)
+
+    local character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+    local humanoid = character:WaitForChild("Humanoid")
+    local hrp = character:WaitForChild("HumanoidRootPart")
+
+    if startCF then
+        local startPos = startCF.Position
+        if (hrp.Position - startPos).Magnitude > 0.8 then
+            humanoid:MoveTo(startPos)
+            task.wait(2)
+        end
+    end
+
+    humanoid.AutoRotate = false
+    humanoid.PlatformStand = false
+    humanoid.Sit = false
+
+    for i = 1, #data do
+        if not isPlaying or not hrp or not hrp.Parent or not humanoid or not humanoid.Parent then
+            break
+        end
+
+        local frame = data[i]
+        local targetPos = Vector3.new(frame.Pos[1], frame.Pos[2], frame.Pos[3])
+        local targetCFrame = CFrame.new(targetPos) * CFrame.Angles(frame.Rot[1], frame.Rot[2], frame.Rot[3])
+
+        hrp.CFrame = targetCFrame
+
+        if frame.Jump then
+            humanoid.Jump = true
+            humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+        end
+
+        RunService.Heartbeat:Wait()
+    end
+
+    if humanoid and humanoid.Parent then
+        humanoid.AutoRotate = true
+        humanoid.WalkSpeed = 16
+    end
+
+    isPlaying = false
+end
+
+local function refreshRoutesList()
+    local names = {}
+    for name, _ in pairs(savedRoutes) do
+        table.insert(names, name)
+    end
+    if #names == 0 then
+        names = {"Nenhuma Rota Encontrada"}
+    end
+    if dropdownExcluir then
+        dropdownExcluir:Refresh(names)
+    end
+end
+
+-- ABA GRAVAR ROTA
+TabGravar:CreateSection("🎥 GRAVAR ROTA")
+
+TabGravar:CreateInput({
+    Name = "Nome da Rota",
+    PlaceholderText = "Ex: Rota_01",
+    RemoveTextOnFocusLost = false,
+    Callback = function(Text)
+        routeNameInput = Text ~= "" and Text or "MinhaRota"
+    end,
+})
+
+TabGravar:CreateButton({
+    Name = "🔴 Iniciar Gravação",
+    Callback = function()
+        if isPlaying then return end
+        stopRecording()
+        startRecording()
+        Rayfield:Notify({Title = "Gravação", Content = "Gravando rota...", Duration = 2})
+    end,
+})
+
+TabGravar:CreateButton({
+    Name = "⏹️ Parar Gravação",
+    Callback = function()
+        stopRecording()
+        Rayfield:Notify({Title = "Gravação", Content = "Gravação parada!", Duration = 2})
+    end,
+})
+
+TabGravar:CreateButton({
+    Name = "💾 Salvar Rota",
+    Callback = function()
+        if #currentRouteData == 0 then
+            Rayfield:Notify({Title = "Erro", Content = "Grave uma rota primeiro!", Duration = 2})
+            return
+        end
+
+        local first = currentRouteData[1]
+        local startCF = CFrame.new(first.Pos[1], first.Pos[2], first.Pos[3]) * CFrame.Angles(first.Rot[1], first.Rot[2], first.Rot[3])
+
+        savedRoutes[routeNameInput] = {
+            data = currentRouteData,
+            startCF = startCF
+        }
+
+        saveRoutesToFile()
+        refreshRoutesList()
+
+        Rayfield:Notify({Title = "Sucesso", Content = "Rota salva!", Duration = 2})
+    end,
+})
+
+TabGravar:CreateButton({
+    Name = "🗑️ Limpar Linha",
+    Callback = function()
+        clearPathLine()
+    end,
+})
+
+-- ABA ROTAS SALVAS
+TabRotas:CreateSection("🗂️ ROTAS SALVAS")
+
+dropdownExcluir = TabRotas:CreateDropdown({
+    Name = "Selecionar Rota",
+    Options = {"Nenhuma Rota Encontrada"},
+    CurrentOption = {"Nenhuma Rota Encontrada"},
+    Callback = function(Option)
+        selectedRouteToDelete = Option[1]
+    end,
+})
+
+TabRotas:CreateButton({
+    Name = "▶️ Reproduzir Rota",
+    Callback = function()
+        if selectedRouteToDelete and savedRoutes[selectedRouteToDelete] then
+            if isRecording then stopRecording() end
+            if isPlaying then return end
+            task.spawn(function()
+                playRouteData(savedRoutes[selectedRouteToDelete].data, savedRoutes[selectedRouteToDelete].startCF)
+            end)
+        else
+            Rayfield:Notify({Title = "Erro", Content = "Selecione uma rota!", Duration = 2})
+        end
+    end,
+})
+
+TabRotas:CreateButton({
+    Name = "❌ Excluir Rota",
+    Callback = function()
+        if selectedRouteToDelete and savedRoutes[selectedRouteToDelete] then
+            savedRoutes[selectedRouteToDelete] = nil
+            saveRoutesToFile()
+            refreshRoutesList()
+            Rayfield:Notify({Title = "Excluído", Content = "Rota removida!", Duration = 2})
+        else
+            Rayfield:Notify({Title = "Erro", Content = "Selecione uma rota!", Duration = 2})
+        end
+    end,
+})
+
+TabRotas:CreateButton({
+    Name = "🔄 Recarregar Rotas",
+    Callback = function()
+        loadRoutesFromFile()
+        refreshRoutesList()
+        Rayfield:Notify({Title = "Rotas", Content = "Lista recarregada!", Duration = 2})
+    end,
+})
+
+refreshRoutesList()
+
+-- ============================================================
+-- AUTO JJ
+-- ============================================================
+
+TabJJ:CreateSection("🚀 AUTO JJ")
+
+TabJJ:CreateButton({
+    Name = "Carregar Auto JJ",
+    Callback = function()
+        pcall(function()
+            loadstring(game:HttpGet("https://rawscripts.net/raw/Brazilian-Army-Auto-JJs-EB-do-Delta-sem-key-224236"))()
+        end)
+    end,
+})
+
+-- ============================================================
+-- TAF
+-- ============================================================
+
+TabTAF:CreateSection("CIE 🕵️‍♂️")
+
+local cieInfos = {
+    "CIE = Agente.",
+    "Criador: vicofjgfhf",
+    "Sub criador: RIP_dabfj8w",
+    "Comandante: narutodwk",
+    "Subcomandante: Drakeekk",
+    "Saudações, senhores Agentes.",
+    "Saudações, senhor Agente.",
+    "Inteligência para Vitória & Saber para Prever."
+}
+
+for _, info in ipairs(cieInfos) do
+    TabTAF:CreateButton({
+        Name = "📋 " .. info,
+        Callback = function()
+            copiarTexto(info)
+        end
+    })
+end
+
+TabTAF:CreateSection("REC MEC 🐎")
+
+local recInfos = {
+    "REC MEC = Cavaleiros.",
+    "Criador: ladraodebrainrot_81",
+    "Comandante: terro_2433.",
+    "Subcomandante: Contanum5bl",
+    "Haverá sempre uma Cavalaria!",
+    "Aço na mente, motor no peito e honra na missão!",
+    "Saudações, senhores Cavaleiros.",
+    "Saudações, senhor Cavaleiro.",
+    "ATENÇÃO TURNO, PREPARAR PARA MARCHAR!",
+    "ATENÇÃO TURNO, MARCHEM!"
+}
+
+for _, info in ipairs(recInfos) do
+    TabTAF:CreateButton({
+        Name = "📋 " .. info,
+        Callback = function()
+            copiarTexto(info)
+        end
+    })
+end
+
+TabTAF:CreateSection("CAAT 🌵")
+
+local caatInfos = {
+    "Comandante: SuSujapa973.",
+    "Subcomandante: PATODONOTE.",
+    "O pai cria, a mãe educa e a Caatinga elimina.",
+    "Saudações, senhores guardiões de Caatinga."
+}
+
+for _, info in ipairs(caatInfos) do
+    TabTAF:CreateButton({
+        Name = "📋 " .. info,
+        Callback = function()
+            copiarTexto(info)
+        end
+    })
+end
+
+TabTAF:CreateSection("CYBER 🖥️")
+
+local cyberInfos = {
+    "Criador: wAnTee16j5156.",
+    "Dono: NOEL_RK18.",
+    "Comandante: TenenteCanx.",
+    "Subcomandante: highhandry98",
+    "Segurança no ciberespaço, soberania para a Nação.",
+    "Saudações, senhores Analistas.",
+    "JURO GUARDAR SIGILO SOBRE TUDO QUE VER E OUVIR NO COMDCIBER!"
+}
+
+for _, info in ipairs(cyberInfos) do
+    TabTAF:CreateButton({
+        Name = "📋 " .. info,
+        Callback = function()
+            copiarTexto(info)
+        end
+    })
+end
+
+TabTAF:CreateSection("BAC ☠️")
+
+local bacInfos = {
+    "Dono: MateusHgz",
+    "Comandante: SasukeePro202.",
+    "Subcomandante: DanielSxS2.",
+    "O máximo de confusão, morte e destruição na retaguarda do inimigo.",
+    "Saudações, senhor Comando.",
+    "Saudações, senhores Comandos."
+}
+
+for _, info in ipairs(bacInfos) do
+    TabTAF:CreateButton({
+        Name = "📋 " .. info,
+        Callback = function()
+            copiarTexto(info)
+        end
+    })
+end
+
+TabTAF:CreateSection("BPE 👮‍♂️")
+
+local bpeInfos = {
+    "BPE: Policial",
+    "Comandante: zCostasz.",
+    "Subcomandante: Matheuslindo587.",
+    "Orientar o Responsável, Corrigir o Irresponsável, Prender o Incorrigível.",
+    "Saudações, senhores Policiais.",
+    "Saudações, senhor Policial."
+}
+
+for _, info in ipairs(bpeInfos) do
+    TabTAF:CreateButton({
+        Name = "📋 " .. info,
+        Callback = function()
+            copiarTexto(info)
+        end
+    })
+end
+
+TabTAF:CreateSection("BFE 🔪")
+
+local bfeInfos = {
+    "BFE = Fantasma.",
+    "Criador: MaxTheJp1. Criado: 1983.",
+    "Comandante: NATANHMELLO4.",
+    "Subcomandante: RenanFoxiy.",
+    "Qualquer missão, em qualquer lugar, a qualquer hora, de qualquer maneira.",
+    "O escudo do BFE possui fundo preto com bordas amarelas.",
+    "Com licença, senhor Agente.",
+    "Com licença, senhor Fantasma."
+}
+
+for _, info in ipairs(bfeInfos) do
+    TabTAF:CreateButton({
+        Name = "📋 " .. info,
+        Callback = function()
+            copiarTexto(info)
+        end
+    })
+end
+
+-- ============================================================
+-- TREINAMENTOS
+-- ============================================================
+
+local function criarBotaoChat(secao, nome, texto)
+    secao:CreateButton({
+        Name = "💬 " .. nome,
+        Callback = function()
+            mandarNoChat(texto)
+        end,
+    })
+end
+
+TabTreinamento:CreateSection("🎓 GRADUADOS")
+
+criarBotaoChat(TabTreinamento, "Reprovação - arma/violão", ';h "Quem pegar arma/violão estará reprovado."')
+criarBotaoChat(TabTreinamento, "Organizem essa fila!", ";h Organizem essa fila!")
+criarBotaoChat(TabTreinamento, "Countdown 200", ";countdown 200")
+criarBotaoChat(TabTreinamento, "PREPARAR PARA MARCHAR!", ";h PREPARAR PARA MARCHAR!")
+criarBotaoChat(TabTreinamento, "MARCHEM!!!", ";h MARCHEM!!!")
+criarBotaoChat(TabTreinamento, "AO TIMER!", ";h AO TIMER!")
+
+TabTreinamento:CreateSection("⏱️ COUNTDOWN")
+
+local countdownValue = "30"
+
+TabTreinamento:CreateDropdown({
+    Name = "Escolher Countdown",
+    Options = {"200", "30", "35", "27", "29", "15"},
+    CurrentOption = {"30"},
+    Callback = function(Option)
+        countdownValue = Option[1]
+    end,
+})
+
+TabTreinamento:CreateButton({
+    Name = "💬 Enviar Countdown",
+    Callback = function()
+        mandarNoChat(";countdown " .. countdownValue)
+    end,
+})
+
+TabTreinamento:CreateSection("🏁 FINALIZAÇÃO")
+
+criarBotaoChat(TabTreinamento, "Peguem a placa!", ";h Peguem a placa!")
+criarBotaoChat(TabTreinamento, "Parabéns aos aprovados", ';hg "Parabéns a todos, aprovados!"')
+criarBotaoChat(TabTreinamento, "Patentes em 10 min", ';h "Patentes em 10 minutos."')
+
+TabTreinamento:CreateSection("🎖️ PRAÇAS")
+
+criarBotaoChat(TabTreinamento, "Reprovação - arma/violão", ';h "Quem pegar arma/violão estará reprovado."')
+criarBotaoChat(TabTreinamento, "Organizem essa fila!", ";h Organizem essa fila!")
+criarBotaoChat(TabTreinamento, "Countdown 200", ";countdown 200")
+criarBotaoChat(TabTreinamento, "PREPARAR PARA MARCHAR!", ";h PREPARAR PARA MARCHAR!")
+criarBotaoChat(TabTreinamento, "MARCHEM!!!", ";h MARCHEM!!!")
+
+TabTreinamento:CreateSection("👤 SELEÇÃO DO ALVO")
+
+dropdownJogadores = TabTreinamento:CreateDropdown({
+    Name = "Selecionar jogador",
+    Options = nomesIniciais,
+    CurrentOption = {nomesIniciais[1] or "Nenhum"},
+    Callback = function(Option)
+        if Option and Option[1] then
+            jogadorSelecionado = Option[1]
+        end
+    end,
+})
+
+TabTreinamento:CreateButton({
+    Name = "🔄 Atualizar lista",
+    Callback = function()
+        atualizarTodosDropdowns()
+        Rayfield:Notify({Title = "Atualizado", Content = "Lista atualizada!", Duration = 1.5})
+    end,
+})
+
+TabTreinamento:CreateSection("🏷️ TÍTULOS")
+
+TabTreinamento:CreateButton({ 
+    Name = "💬 ;titler [Jogador] 1.0", 
+    Callback = function() enviarComandoTitler("1.0") end 
+})
+TabTreinamento:CreateButton({ 
+    Name = "💬 ;titler [Jogador] 2.0", 
+    Callback = function() enviarComandoTitler("2.0") end 
+})
+TabTreinamento:CreateButton({ 
+    Name = "💬 ;titler [Jogador] 3.0", 
+    Callback = function() enviarComandoTitler("3.0") end 
+})
+TabTreinamento:CreateButton({ 
+    Name = "💬 ;titleg [Jogador] APROVADO!", 
+    Callback = function() enviarComandoTitler("APROVADO!", ";titleg") end 
+})
+
+-- ============================================================
+-- EVENTOS E LIMPEZA
+-- ============================================================
+
+Players.PlayerAdded:Connect(function()
+    task.wait(0.5)
+    atualizarTodosDropdowns()
+end)
+
+Players.PlayerRemoving:Connect(function()
+    task.wait(0.5)
+    atualizarTodosDropdowns()
+end)
+
+local function cleanup()
+    pararLoopESP()
+    table.clear(permanentInfractors)
+    table.clear(drawingsMap)
+    if renderConnection then
+        renderConnection:Disconnect()
+        renderConnection = nil
+    end
+end
+
+game:BindToClose(cleanup)
+
+print("✅ Script completo carregado com sucesso!")
+print("✅ Todas as 9 abas foram criadas!")
+print("📌 Clique nas abas para ver os conteúdos.")
